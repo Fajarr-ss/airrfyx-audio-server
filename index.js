@@ -18,6 +18,9 @@ async function resolveAudioUrl(videoId) {
   const args = [
     '-f',
     'bestaudio[ext=m4a]/bestaudio/best',
+    '--extractor-args',
+    'youtube:player_client=android,web_safari,web',
+    '--no-check-certificates',
     '-g',
     '--no-playlist',
     '--no-warnings',
@@ -25,8 +28,8 @@ async function resolveAudioUrl(videoId) {
   ];
 
   const { stdout } = await execFileAsync('yt-dlp', args, {
-    timeout: 25000,
-    maxBuffer: 1024 * 1024 * 5
+    timeout: 30000,
+    maxBuffer: 1024 * 1024 * 10
   });
 
   const directUrl = stdout
@@ -50,7 +53,7 @@ app.get('/stream', async (req, res) => {
   try {
     const audioUrl = await resolveAudioUrl(id);
     const upstreamHeaders = {
-      'User-Agent': 'Mozilla/5.0'
+      'User-Agent': 'com.google.android.youtube/19.29.37 (Linux; U; Android 14) gzip'
     };
 
     if (req.headers.range) {
