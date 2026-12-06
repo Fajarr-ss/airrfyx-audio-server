@@ -15,33 +15,48 @@ app.get('/health', (req, res) => {
 
 async function resolveAudioUrl(videoId) {
   const watchUrl = `https://www.youtube.com/watch?v=${videoId}`;
-  const args = [
-    '-f',
-    'bestaudio[acodec!=none][vcodec=none]/bestaudio',
-    '--extractor-args',
-    'youtube:player_client=android,web_safari,web',
-    '--no-check-certificates',
-    '-g',
-    '--no-playlist',
-    '--no-warnings',
-    watchUrl
+  const clients = [
+    'android,web_safari,web',
+    'ios,mweb,web',
+    'tv_embedded,web'
   ];
 
-  const { stdout } = await execFileAsync('yt-dlp', args, {
-    timeout: 30000,
-    maxBuffer: 1024 * 1024 * 10
-  });
+  let lastErr;
+  for (const playerClient of clients) {
+    try {
+      const { stdout } = await execFileAsync(
+        'yt-dlp',
+        [
+          '-f',
+          'bestaudio[acodec!=none][vcodec=none]/bestaudio/best',
+          '--extractor-args',
+          `youtube:player_client=${playerClient}`,
+          '--no-check-certificates',
+          '-g',
+          '--no-playlist',
+          '--no-warnings',
+          watchUrl
+        ],
+        {
+          timeout: 30000,
+          maxBuffer: 1024 * 1024 * 10
+        }
+      );
 
-  const directUrl = stdout
-    .split(/\r?\n/)
-    .map((line) => line.trim())
-    .find((line) => line.startsWith('http'));
+      const directUrl = stdout
+        .split(/\r?\n/)
+        .map((line) => line.trim())
+        .find((line) => line.startsWith('http'));
 
-  if (!directUrl) {
-    throw new Error('URL audio tidak ditemukan dari yt-dlp');
+      if (directUrl) {
+        return directUrl;
+      }
+    } catch (err) {
+      lastErr = err;
+    }
   }
 
-  return directUrl;
+  throw lastErr || new Error('URL audio tidak ditemukan dari yt-dlp');
 }
 
 app.get('/stream', async (req, res) => {
@@ -53,7 +68,7 @@ app.get('/stream', async (req, res) => {
   try {
     const audioUrl = await resolveAudioUrl(id);
     const upstreamHeaders = {
-      'User-Agent': 'com.google.android.youtube/19.29.37 (Linux; U; Android 14) gzip'
+      'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36'
     };
 
     if (req.headers.range) {
