@@ -17,7 +17,7 @@ async function resolveAudioUrl(videoId) {
   const watchUrl = `https://www.youtube.com/watch?v=${videoId}`;
   const args = [
     '-f',
-    'bestaudio[ext=m4a]/bestaudio/best',
+    'bestaudio[acodec!=none][vcodec=none]/bestaudio',
     '--extractor-args',
     'youtube:player_client=android,web_safari,web',
     '--no-check-certificates',
@@ -66,7 +66,10 @@ app.get('/stream', async (req, res) => {
       return res.status(502).json({ error: 'Stream audio tidak ditemukan.' });
     }
 
-    const contentType = upstream.headers.get('content-type') || 'audio/mp4';
+    const rawType = upstream.headers.get('content-type') || 'audio/mp4';
+    const contentType = rawType.startsWith('video/')
+      ? rawType.replace(/^video\//, 'audio/')
+      : rawType;
     const contentLength = upstream.headers.get('content-length');
     const acceptRanges = upstream.headers.get('accept-ranges');
     const contentRange = upstream.headers.get('content-range');
