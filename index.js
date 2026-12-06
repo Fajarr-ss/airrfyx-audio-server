@@ -13,39 +13,6 @@ app.get('/health', (req, res) => {
   res.json({ ok: true });
 });
 
-app.get('/debug', async (req, res) => {
-  const id = (req.query.id || 'dQw4w9WgXcQ').trim();
-  const watchUrl = `https://www.youtube.com/watch?v=${id}`;
-
-  try {
-    const { stdout, stderr } = await execFileAsync(
-      'yt-dlp',
-      [
-        '--verbose',
-        '-f',
-        'bestaudio[ext=m4a]/bestaudio/best',
-        '--extractor-args',
-        'youtube:player_client=android,web_safari,web',
-        '--no-check-certificates',
-        '-g',
-        '--no-playlist',
-        watchUrl
-      ],
-      { timeout: 30000, maxBuffer: 1024 * 1024 * 10 }
-    );
-
-    res.json({ ok: true, stdout, stderr });
-  } catch (err) {
-    res.status(500).json({
-      ok: false,
-      message: err.message,
-      code: err.code,
-      stderr: err.stderr || null,
-      stdout: err.stdout || null
-    });
-  }
-});
-
 async function resolveAudioUrl(videoId) {
   const watchUrl = `https://www.youtube.com/watch?v=${videoId}`;
   const args = [
