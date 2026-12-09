@@ -5,9 +5,18 @@ const { promisify } = require('util');
 
 const execFileAsync = promisify(execFile);
 const app = express();
-const PORT = process.env.PORT || 4000;
+const PORT = process.env.PORT || 3000;
 
-app.use(cors());
+app.use(cors({
+  origin: '*',
+  methods: ['GET', 'HEAD', 'OPTIONS'],
+  allowedHeaders: ['Range', 'Content-Type', 'Accept'],
+  exposedHeaders: ['Content-Length', 'Content-Range', 'Accept-Ranges']
+}));
+
+app.get('/', (req, res) => {
+  res.json({ ok: true, service: 'airrfyx-audio-server' });
+});
 
 app.get('/health', (req, res) => {
   res.json({ ok: true });
@@ -16,12 +25,13 @@ app.get('/health', (req, res) => {
 async function resolveAudioUrl(videoId) {
   const watchUrl = `https://www.youtube.com/watch?v=${videoId}`;
   const clients = [
-    'android,web_safari,web',
-    'ios,mweb,web',
+    'ios,web_safari,web',
+    'android,mweb,web',
     'tv_embedded,web'
   ];
 
-  let lastErr;
+  const errors = [];
+
   for (const playerClient of clients) {
     try {
       const { stdout } = await execFileAsync(
@@ -32,13 +42,14 @@ async function resolveAudioUrl(videoId) {
           '--extractor-args',
           `youtube:player_client=${playerClient}`,
           '--no-check-certificates',
+          '--no-cache-dir',
           '-g',
           '--no-playlist',
           '--no-warnings',
           watchUrl
         ],
         {
-          timeout: 30000,
+          timeout: 15000,
           maxBuffer: 1024 * 1024 * 10
         }
       );
@@ -49,14 +60,17 @@ async function resolveAudioUrl(videoId) {
         .find((line) => line.startsWith('http'));
 
       if (directUrl) {
-        return directUrl;
+        return { url: directUrl, client: playerClient };
       }
     } catch (err) {
-      lastErr = err;
+      const detail = (err && (err.stderr || err.message)) || String(err);
+      errors.push(`[${playerClient}] ${String(detail).trim()}`);
     }
   }
 
-  throw lastErr || new Error('URL audio tidak ditemukan dari yt-dlp');
+  const combined = new Error(errors.join(' | ') || 'URL audio tidak ditemukan dari yt-dlp');
+  combined.details = errors;
+  throw combined;
 }
 
 app.get('/stream', async (req, res) => {
@@ -66,9 +80,9 @@ app.get('/stream', async (req, res) => {
   }
 
   try {
-    const audioUrl = await resolveAudioUrl(id);
+    const { url: audioUrl, client } = await resolveAudioUrl(id);
     const upstreamHeaders = {
-      'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36'
+      'User-Agent': 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1'
     };
 
     if (req.headers.range) {
@@ -77,7 +91,7 @@ app.get('/stream', async (req, res) => {
 
     const upstream = await fetch(audioUrl, { headers: upstreamHeaders });
     if (!upstream.ok || !upstream.body) {
-      console.error(`[stream] Gagal fetch audio ${id}: HTTP ${upstream.status}`);
+      console.error(`[stream] Gagal fetch audio ${id} (client=${client}): HTTP ${upstream.status}`);
       return res.status(502).json({ error: 'Stream audio tidak ditemukan.' });
     }
 
@@ -114,7 +128,7 @@ app.get('/stream', async (req, res) => {
 
     res.end();
   } catch (err) {
-    console.error(`[stream] Error untuk id=${id}:`, err && err.stderr ? err.stderr : err);
+    console.error(`[stream] Error untuk id=${id}:`, err && err.message ? err.message : err);
     if (!res.headersSent) {
       return res.status(502).json({ error: 'Stream audio tidak ditemukan.' });
     }
@@ -125,3 +139,4 @@ app.get('/stream', async (req, res) => {
 app.listen(PORT, () => {
   console.log(`Server jalan di port ${PORT}`);
 });
+                                    
